@@ -19,20 +19,24 @@ from . import Ledger, SLOT, GRADES
 
 _SCOPE = re.compile(r"^bin-[a-z][a-z0-9]{2,11}$")
 
-_EMPTY = (0,) * len(GRADES)
+_SPEC_KEYS = frozenset(("binary", "level", "floor", "limit"))
 
 
 def valid(spec):
     """Return ``(ok, reason)`` for a question."""
     if not isinstance(spec, dict):
         return False, "spec_shape"
-    if "binary" not in spec:
+    if set(spec) != _SPEC_KEYS:
         return False, "spec_keys"
     scope = spec["binary"]
     if not isinstance(scope, str) or not _SCOPE.match(scope):
         return False, "spec_binary"
-    grade = spec.get("level", "error")
-    floor = spec.get("floor", 0)
+    grade = spec["level"]
+    if not isinstance(grade, str) or grade not in GRADES:
+        return False, "spec_level"
+    floor = spec["floor"]
+    if isinstance(floor, bool) or not isinstance(floor, int) or not 0 <= floor <= 12:
+        return False, "spec_floor"
     limit = spec["limit"]
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 16:
         return False, "spec_limit"
@@ -42,39 +46,39 @@ def valid(spec):
 def run(index, shelf, spec, ledger=None):
     """Assemble the rows for an already screened question."""
     ledger = Ledger() if ledger is None else ledger
-    scope = spec.get("binary", "")
-    grade = spec.get("level", "")
-    floor = spec.get("floor", 0)
-    limit = spec.get("limit", 0)
-    key = (scope, grade, limit)
+    scope = spec["binary"]
+    grade = spec["level"]
+    floor = spec["floor"]
+    limit = spec["limit"]
+    key = (scope, grade, floor, limit)
     ready = shelf.fetch(key)
     if ready is not None:
         return ready
     position = SLOT[grade]
-    seen = {}
-    for record in index["records"]:
-        ledger.charge(2)
-        if record["binary"] != scope:
-            continue
-        slot = seen.setdefault(record["function"], [0, 0])
-        slot[0] += 1
-        if record["severity"] > slot[1]:
-            slot[1] = record["severity"]
-    total = sum(slot[0] for slot in seen.values())
-    rows = []
-    for signal, slot in seen.items():
-        ledger.charge(1)
-        hits = slot[0]
-        if hits < floor:
-            continue
-        rows.append(
-            {
-                "function": signal,
-                "hits": hits,
-                "peak": slot[1],
-                "share": 0 if total == 0 else hits * 1000 // total,
-            }
-        )
+    peak_offset = len(GRADES)
+    slot = index["cells"].get(scope)
+    total = 0
+    if slot is not None:
+        total = index["totals"][scope][position]
+        # A function only appears once it carries at least one line of the
+        # asked grade; the floor trims on top of that.
+        seen = [
+            (signal, cell[position], cell[peak_offset + position])
+            for signal, cell in slot.items()
+            if cell[position] >= floor and cell[position] > 0
+        ]
+    else:
+        seen = []
+    ledger.charge(len(seen))
+    rows = [
+        {
+            "function": signal,
+            "hits": hits,
+            "peak": peak,
+            "share": 0 if total == 0 else hits * 1000 // total,
+        }
+        for signal, hits, peak in seen
+    ]
     rows.sort(key=lambda row: (-row["hits"], -row["peak"], row["function"]))
     rows = rows[:limit]
     shelf.keep(key, rows)

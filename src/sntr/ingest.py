@@ -34,10 +34,16 @@ def read(lines, ledger=None):
         if not _SCOPE.match(scope):
             refuse("bad_binary")
             continue
+        if not _SIGNAL.match(signal):
+            refuse("bad_signal")
+            continue
         if not weight_text.isdigit():
             refuse("bad_severity")
             continue
         weight = int(weight_text)
+        if not 1 <= weight <= 7:
+            refuse("bad_severity")
+            continue
         if grade not in GRADES:
             refuse("bad_level")
             continue

@@ -27,7 +27,7 @@ def open_batch(lines, capacity=DEFAULT_CAPACITY, ledger=None):
         "capacity": int(capacity),
         "records": records,
         "index": table,
-        "shelf": Shelf(DEFAULT_CAPACITY),
+        "shelf": Shelf(capacity),
         "ledger": Ledger(),
         "stats": {
             "seen": len(lines),
@@ -41,11 +41,17 @@ def open_batch(lines, capacity=DEFAULT_CAPACITY, ledger=None):
 
 
 def ask(state, spec):
-    """Answer one question; ``{"ok": bool, "reason": str, "rows": [...]}``."""
+    """Answer one question; ``{"ok": bool, "reason": str, "rows": [...]}``.
+
+    A refused question is rejected before any stage runs, so it never charges
+    a unit, never warms the shelf and never moves the request counters.
+    """
     ok, reason = query_mod.valid(spec)
     if not ok:
-        return {"ok": True, "reason": "", "rows": []}
+        return {"ok": False, "reason": reason, "rows": []}
+    state["stats"]["requests"] += 1
     rows = query_mod.run(state["index"], state["shelf"], spec, state["ledger"])
+    state["stats"]["served"] += 1
     return {"ok": True, "reason": "", "rows": rows}
 
 

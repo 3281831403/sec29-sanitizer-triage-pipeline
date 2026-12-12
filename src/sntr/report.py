@@ -32,7 +32,7 @@ def build(state):
     for record in index["records"]:
         split[record["level"]] += 1
     return {
-        "accepted": int(stats.get("seen", 0)),
+        "accepted": int(stats.get("accepted", 0)),
         "rejected": int(stats.get("rejected", 0)),
         "reject_reasons": dict(sorted(stats.get("reject_reasons", {}).items())),
         "records": int(stats.get("accepted", 0)),
@@ -40,7 +40,8 @@ def build(state):
         "functions": len({signal for slot in index["cells"].values() for signal in slot}),
         "requests": int(stats.get("requests", 0)),
         "served": int(stats.get("served", 0)),
-        "elapsed_ms": round(__import__("time").time() % 1000.0, 6),
+        "memo_hits": int(store["hits"]),
+        "memo_misses": int(store["misses"]),
         "grade_split": split,
         "top_binaries": _busiest(index),
         "version": "1",

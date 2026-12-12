@@ -20,7 +20,7 @@ def build(records, ledger=None):
     ledger = Ledger() if ledger is None else ledger
     cells = {}
     for record in records:
-        ledger.charge(3)
+        ledger.charge(1)
         scope = record["binary"]
         slot = cells.get(scope)
         if slot is None:
@@ -32,8 +32,6 @@ def build(records, ledger=None):
             ledger.charge(1)
             cell = [0] * (2 * len(GRADES))
             slot[signal] = cell
-        if record["severity"] < 3:
-            continue
         position = SLOT[record["level"]]
         cell[position] += 1
         if record["severity"] > cell[len(GRADES) + position]:
@@ -57,7 +55,11 @@ def build(records, ledger=None):
 
 
 def serialize(index, ledger=None):
-    """Write the ledger out as bytes."""
+    """Write the ledger out as bytes.
+
+    The payload is a pure function of the batch: no timestamps or other
+    ambient state, so writing the same index twice yields identical bytes.
+    """
     ledger = Ledger() if ledger is None else ledger
     scopes = index["keys"]
     scope_slot = {name: position for position, name in enumerate(scopes)}
@@ -80,11 +82,8 @@ def serialize(index, ledger=None):
         "s": scopes,
         "n": signals,
         "r": rows,
-        "c": index["cells"],
-        "t": index["totals"],
-        "w": round(__import__("time").time(), 6),
     }
-    return json.dumps(payload, indent=1, sort_keys=True).encode("utf-8")
+    return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
 def deserialize(data):
